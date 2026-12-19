@@ -59,7 +59,14 @@ architecture RTL of SpaceWireCODECIPReceiverSynchronize is
     signal iDataRegister           : std_logic_vector(7 downto 0);
     signal iParity                 : std_logic;
     signal iESCFlag                : std_logic;
+    signal iSpaceWireMeta          : std_logic_vector(1 downto 0);
     signal iSpaceWireSynchronize   : std_logic_vector(1 downto 0);
+    signal iSpaceWireResetMeta     : std_logic;
+    signal iSpaceWireReset         : std_logic;
+    signal iEnableReceiveMeta      : std_logic;
+    signal iEnableReceive          : std_logic;
+    signal iParityCheckDone        : std_logic;
+    signal iReceiveWritePending    : std_logic;
     signal iBitCount               : std_logic_vector(3 downto 0);
     signal iLinkTimeOutCounter     : std_logic_vector (7 downto 0);
     signal iDisconnectErrorOut     : std_logic;
@@ -111,24 +118,45 @@ begin
 ----------------------------------------------------------------------
 
 ----------------------------------------------------------------------
--- synchronize DS signal to the receiveClock.
+-- synchronize DS signal to the receiveClock (2-flop synchronizer).
 ----------------------------------------------------------------------
     process (receiveClock)
     begin
         if (receiveClock'event and receiveClock = '1') then
-            iSpaceWireSynchronize <= spaceWireStrobeIn & spaceWireDataIn;
+            iSpaceWireMeta        <= spaceWireStrobeIn & spaceWireDataIn;
+            iSpaceWireSynchronize <= iSpaceWireMeta;
+        end if;
+    end process;
+
+----------------------------------------------------------------------
+-- spaceWireReset and enableReceive come from the system clock domain.
+-- spaceWireReset: asynchronous assert, synchronous release.
+-- enableReceive: 2-flop synchronizer.
+----------------------------------------------------------------------
+    process (receiveClock, spaceWireReset)
+    begin
+        if (spaceWireReset = '1') then
+            iSpaceWireResetMeta <= '1';
+            iSpaceWireReset     <= '1';
+            iEnableReceiveMeta  <= '0';
+            iEnableReceive      <= '0';
+        elsif (receiveClock'event and receiveClock = '1') then
+            iSpaceWireResetMeta <= '0';
+            iSpaceWireReset     <= iSpaceWireResetMeta;
+            iEnableReceiveMeta  <= enableReceive;
+            iEnableReceive      <= iEnableReceiveMeta;
         end if;
     end process;
 
 ----------------------------------------------------------------------
 -- Detect a change of the DS signal.
 ----------------------------------------------------------------------
-    process (receiveClock, spaceWireReset, iDisconnectErrorOut)
+    process (receiveClock, iSpaceWireReset, iDisconnectErrorOut)
     begin
-        if (spaceWireReset = '1' or iDisconnectErrorOut = '1') then
+        if (iSpaceWireReset = '1' or iDisconnectErrorOut = '1') then
             spaceWireState <= spaceWireIdle;
         elsif (receiveClock'event and receiveClock = '1') then
-            if(enableReceive = '1')then
+            if(iEnableReceive = '1')then
                 if (spaceWireState = spaceWireIdle) then
                     if (iSpaceWireSynchronize = "00") then
                         spaceWireState <= spaceWireOff;
@@ -167,7 +195,7 @@ begin
             ----------------------------------------------------------------------
             -- Take the data into the shift register on the State transition of spaceWireState.
             ----------------------------------------------------------------------
-            if(enableReceive = '1')then
+            if(iEnableReceive = '1')then
                 if (spaceWireState = spaceWireOff) then
                     iDataRegister <= (others => '0');
                 elsif (spaceWireState = spaceWireOdd1 or spaceWireState = spaceWireEven1) then
@@ -183,7 +211,7 @@ begin
             -- ECSS-E-ST-50-12C 7.4 Parity for error detection.
             -- Odd Parity.
             ----------------------------------------------------------------------
-            if(enableReceive = '1' and iEscapeErrorOut = '0' and iDisconnectErrorOut = '0')then
+            if(iEnableReceive = '1' and iEscapeErrorOut = '0' and iDisconnectErrorOut = '0')then
                 if (spaceWireState = spaceWireOff) then
                     iParity <= '0';
                 elsif (iBitCount = 0 and spaceWireState = spaceWireEven1) then
@@ -204,13 +232,23 @@ begin
                 iParityErrorOut <= '0';
             end if;
 
+            -- The parity bit of a character covers the data bits of the
+            -- previous character: it is checked on the data/control flag of
+            -- the next character (iBitCount = 0, Even state). iParityCheckDone
+            -- marks the cycle where the result of that check is valid.
+            if (iEnableReceive = '1' and iBitCount = 0 and (spaceWireState = spaceWireEven0 or spaceWireState = spaceWireEven1)) then
+                iParityCheckDone <= '1';
+            else
+                iParityCheckDone <= '0';
+            end if;
+
             ----------------------------------------------------------------------
             -- ECSS-E-ST-50-12C 8.5.3.7.2 Disconnect error.
             -- Disconnect error is an error condition asserted
             -- when the length of time since the last transition on
             -- the D or S lines was longer than 850 ns nominal.
             ----------------------------------------------------------------------
-            if(enableReceive = '1' and iEscapeErrorOut = '0' and iParityErrorOut = '0')then
+            if(iEnableReceive = '1' and iEscapeErrorOut = '0' and iParityErrorOut = '0')then
                 if (spaceWireState = spaceWireWaitOdd or spaceWireState = spaceWireWaitEven) then
                     if (iLinkTimeOutCounter < gDisconnectCountValue) then
                         iLinkTimeOutCounter <= iLinkTimeOutCounter + 1;
@@ -233,7 +271,7 @@ begin
             -- Discriminate the data character or the  the control character by the Data 
             -- Control Flag.
             ----------------------------------------------------------------------
-            if(enableReceive = '1')then
+            if(iEnableReceive = '1')then
                 if (spaceWireState = spaceWireIdle) then
                     iCommandFlag <= '0'; iDataFlag <= '0';
                 elsif (iBitCount = 0 and spaceWireState = spaceWireEven0) then
@@ -248,7 +286,7 @@ begin
             -- Increment bit of character corresponding by state transition of 
             -- spaceWireState.
             ----------------------------------------------------------------------
-            if(enableReceive = '1' and iEscapeErrorOut = '0' and iDisconnectErrorOut = '0')then
+            if(iEnableReceive = '1' and iEscapeErrorOut = '0' and iDisconnectErrorOut = '0')then
                 if (spaceWireState = spaceWireIdle or spaceWireState = spaceWireOff) then
                     iBitCount <= X"0";
                 elsif (spaceWireState = spaceWireEven1 or spaceWireState = spaceWireEven0) then
@@ -267,9 +305,13 @@ begin
             ----------------------------------------------------------------------
             -- ECSS-E-ST-50-12C 7.3 Control characters and control codes.
             -- Discriminate data characters, control codes, and time codes, then write to
-            -- Receive buffer
+            -- Receive buffer.
+            -- A received N-Char is only written to the receive buffer after
+            -- its parity has been checked (on the next character), so a
+            -- character with a parity error is never written.
             ----------------------------------------------------------------------
-            if(enableReceive = '1')then
+            iReceiveFIFOWriteEnable <= '0';
+            if(iEnableReceive = '1')then
                 if (iBitCount = 0 and (spaceWireState = spaceWireOdd0 or spaceWireState = spaceWireOdd1)) then
                     if (iDataFlag = '1') then
                         if (iESCFlag = '1') then
@@ -277,8 +319,8 @@ begin
                             iReceiveTimeCodeOut <= iDataRegister;
                         else
                             --Data Receive.
-                            iReceiveDataOut         <= '0' & iDataRegister;
-                            iReceiveFIFOWriteEnable <= '1';
+                            iReceiveDataOut      <= '0' & iDataRegister;
+                            iReceiveWritePending <= '1';
                         end if;
                     elsif (iCommandFlag = '1') then
 						if (iDataRegister (7 downto 6) = "10") then     --EOP
@@ -289,12 +331,17 @@ begin
 
                         if ((iESCFlag /= '1') and (iDataRegister (7 downto 6) = "10" or iDataRegister (7 downto 6) = "01")) then
                             --EOP EEP Receive.
-                            iReceiveFIFOWriteEnable <= '1';
+                            iReceiveWritePending <= '1';
                         end if;
                     end if;
-                else
-                    iReceiveFIFOWriteEnable <= '0';
+                elsif (iReceiveWritePending = '1' and iParityCheckDone = '1') then
+                    iReceiveWritePending <= '0';
+                    if (iParityErrorOut = '0' and iEscapeErrorOut = '0' and iDisconnectErrorOut = '0') then
+                        iReceiveFIFOWriteEnable <= '1';
+                    end if;
                 end if;
+            else
+                iReceiveWritePending <= '0';
             end if;
 
             ----------------------------------------------------------------------
@@ -302,7 +349,7 @@ begin
             -- ECSS-E-ST-50-12C 8.5.3.7.4 Escape error.
             -- Receive DataCharacter, ControlCode and TimeCode.
             ----------------------------------------------------------------------
-            if(enableReceive = '1' and iDisconnectErrorOut = '0' and iParityErrorOut = '0')then
+            if(iEnableReceive = '1' and iDisconnectErrorOut = '0' and iParityErrorOut = '0')then
                 if (iBitCount = 0 and (spaceWireState = spaceWireOdd0 or spaceWireState = spaceWireOdd1)) then
                     if (iCommandFlag = '1') then
                         case iDataRegister(7 downto 6) is

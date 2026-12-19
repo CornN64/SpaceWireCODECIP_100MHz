@@ -84,19 +84,23 @@ begin
 
 ----------------------------------------------------------------------
 -- After 12.8us.
+-- ECSS-E-ST-50-12C 8.5.2.5/8.5.2.6: the 12.8us timeout is counted from
+-- entry into the Started and into the Connecting state, so a start
+-- request restarts the timer also while it is running.
 ----------------------------------------------------------------------
-    controlTimer128 : process (clock, reset, timer12p8usStart, timer6p4usReset)
+    controlTimer128 : process (clock, reset, timer6p4usReset)
     begin
         if (reset = '1' or timer6p4usReset = '1') then
             iTimerState12p8us <= '0';
             iTimerCount12p8us <= (others => '0');
             iAfter12p8us      <= '0';
         elsif (clock'event and clock = '1') then
-            if (iTimerState12p8us = '0') then
+            if (timer12p8usStart = '1') then
+                iTimerState12p8us <= '1';
+                iTimerCount12p8us <= (others => '0');
+                iAfter12p8us      <= '0';
+            elsif (iTimerState12p8us = '0') then
                 iAfter12p8us <= '0';
-                if (timer12p8usStart = '1') then
-                    iTimerState12p8us <= '1';
-                end if;
             else
                 if (iTimerCount12p8us < gTimer12p8usValue) then
                     iTimerCount12p8us <= iTimerCount12p8us + 1;

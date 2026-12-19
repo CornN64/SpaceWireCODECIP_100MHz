@@ -134,7 +134,7 @@ architecture Behavioral of SpaceWireCODECIP is
             transmitDataEnable          : in  std_logic;
             transmitData                : in  std_logic_vector (7 downto 0);
             transmitDataControlFlag     : in  std_logic;
-            transmitReady               : out std_logic;
+            transmitDataAccepted        : out std_logic;
             transmitClockDivideValue    : in  std_logic_vector(5 downto 0);
             creditCount                 : out std_logic_vector (5 downto 0);
             outstandingCount            : out std_logic_vector (5 downto 0);
@@ -146,7 +146,7 @@ architecture Behavioral of SpaceWireCODECIP is
             receiveFIFOWriteEnable1     : out std_logic;
             receiveData                 : out std_logic_vector (7 downto 0);
             receiveDataControlFlag      : out std_logic;
-            receiveFIFOCount            : in  std_logic_vector(5 downto 0);
+            receiveFIFOWriteCount       : in  std_logic_vector(5 downto 0);
             -- serial i/o.
             spaceWireDataOut            : out std_logic;
             spaceWireStrobeOut          : out std_logic;
@@ -157,21 +157,11 @@ architecture Behavioral of SpaceWireCODECIP is
             );
     end component;
 
-    component SpaceWireCODECIPSynchronizeOnePulse is
-        port (
-            clock             : in  std_logic;
-            asynchronousClock : in  std_logic;
-            reset             : in  std_logic;
-            asynchronousIn    : in  std_logic;
-            synchronizedOut   : out std_logic
-            );
-    end component;
 
 --------------------------------------------------------------------------------
 --  Signals
 --------------------------------------------------------------------------------
-    signal iTransmitBusy            : std_logic;
-    signal transmitBusySynchronized : std_logic;
+    signal transmitDataAccepted     : std_logic;
 
     type transmitterWriteStateMachine is (
         transmitterWriteStateIdle,
@@ -186,21 +176,24 @@ architecture Behavioral of SpaceWireCODECIP is
     signal iTransmitDataEnable                : std_logic;
     signal iTransmitData                      : std_logic_vector (7 downto 0);
     signal iTransmitDataControlFlag           : std_logic;
-    signal transmitReady                      : std_logic;
+    signal iLinkStatus                        : std_logic_vector (15 downto 0);
     -- receiver.
     signal receiveFIFOWriteEnable1            : std_logic;
     signal receiveData                        : std_logic_vector (7 downto 0);
     signal receiveDataControlFlag             : std_logic;
     signal receiveFIFOCount                   : std_logic_vector(5 downto 0);
+    signal receiveFIFOWriteCount              : std_logic_vector(5 downto 0);
     signal iTransmitFIFOReadEnable            : std_logic;
     signal transmitFIFOEmpty                  : std_logic;
     signal transmitFIFOReadData               : std_logic_vector (8 downto 0);
     signal iReceiveFIFOWriteData              : std_logic_vector (8 downto 0);
     signal iReceiveFIFOWriteEnable2           : std_logic;
     signal iSpaceWireResetOut                 : std_logic;
-    signal iResetReceiveFIFO                  : std_logic;
+    signal iSpaceWireResetRxMeta              : std_logic;
+    signal iSpaceWireResetRx                  : std_logic;
     signal iMiddleOfTransmitPacket            : std_logic;
     signal iMiddleOfReceivePacket             : std_logic;
+    signal iMiddleOfReceivePacketMeta         : std_logic;
     signal iMiddleOfReceivePacketSynchronized : std_logic;
     signal iFIFOAvailable                     : std_logic;
     signal iReceiveFIFOWriteEEP               : std_logic;
@@ -232,7 +225,10 @@ begin
             full           => transmitFIFOFull,
             readDataCount  => transmitFIFODataCount,
             writeDataCount => open,
-            reset          => iResetReceiveFIFO --reset
+            -- Only the global reset may clear the FIFOs. A link reset must not
+            -- discard queued transmit packets or received data not yet read
+            -- (ECSS-E-ST-50-12C 11.4); link error recovery is handled below.
+            reset          => reset
             );
 
 
@@ -247,19 +243,10 @@ begin
             empty          => receiveFIFOEmpty,
             full           => receiveFIFOFull,
             readDataCount  => receiveFIFOCount,
-            writeDataCount => open,
-            reset          => iResetReceiveFIFO --reset
+            writeDataCount => receiveFIFOWriteCount,  -- receiveClock domain, for flow control
+            reset          => reset
             );
 
-
-    transmitReadyPulse : SpaceWireCODECIPSynchronizeOnePulse
-        port map (
-            clock             => clock,
-            asynchronousClock => transmitClock,
-            reset             => reset,
-            asynchronousIn    => iTransmitBusy,
-            synchronizedOut   => transmitBusySynchronized
-            );
 
     -- allow for loopback testing
     -- the dout/sout output ports cannot be read, so the loop back muxes use the
@@ -285,7 +272,7 @@ begin
             linkStart                   => linkStart,
             linkDisable                 => linkDisable,
             autoStart                   => autoStart,
-            linkStatus                  => linkStatus,
+            linkStatus                  => iLinkStatus,
             errorStatus                 => errorStatus,
             spaceWireResetOut           => iSpaceWireResetOut,
             FIFOAvailable               => iFIFOAvailable,
@@ -296,7 +283,7 @@ begin
             transmitDataEnable          => iTransmitDataEnable,
             transmitData                => iTransmitData,
             transmitDataControlFlag     => iTransmitDataControlFlag,
-            transmitReady               => transmitReady,
+            transmitDataAccepted        => transmitDataAccepted,
             transmitClockDivideValue    => transmitClockDivideValue,
             creditCount                 => creditCount,
             outstandingCount            => outstandingCount,
@@ -308,7 +295,7 @@ begin
             receiveFIFOWriteEnable1     => receiveFIFOWriteEnable1,
             receiveData                 => receiveData,
             receiveDataControlFlag      => receiveDataControlFlag,
-            receiveFIFOCount            => receiveFIFOCount,
+            receiveFIFOWriteCount       => receiveFIFOWriteCount,
             -- serial i/o.
             spaceWireDataOut            => i_dout,
             spaceWireStrobeOut          => i_sout,
@@ -324,49 +311,49 @@ begin
     iReceiveFIFOWriteEnable2 <= receiveFIFOWriteEnable1 or iReceiveFIFOWriteEEP;
     receiveFIFODataCount     <= receiveFIFOCount;
     iFIFOAvailable           <= '0' when (iMiddleOfTransmitPacket = '1' or iMiddleOfReceivePacketSynchronized = '1') else '1';
-    iTransmitBusy            <= not transmitReady;
+    linkStatus               <= iLinkStatus;
 
 ----------------------------------------------------------------------
 -- ECSS-E-ST-50-12C 11.4  Link error recovery.
--- If previous character was NOT EOP, then add EEP (error end of
--- packet) to the receiver buffer, when detect Error(SpaceWireReset) while 
--- receiving the Receive packet.
+-- If the previous character written to the receive buffer was NOT an
+-- EOP/EEP when a link error (SpaceWireReset) is detected, an EEP (error
+-- end of packet) is added to the receive buffer to terminate the
+-- partially received packet. Data already in the buffer is kept.
 ----------------------------------------------------------------------
     process (receiveClock, reset)
     begin
         if (reset = '1') then
-            iMiddleOfReceivePacket <= '0';
-            iReceiveFIFOWriteEEP   <= '0';
-            iResetReceiveFIFO      <= '1';
+            iMiddleOfReceivePacket  <= '0';
+            iReceiveFIFOWriteEEP    <= '0';
+            iSpaceWireResetRxMeta   <= '1';
+            iSpaceWireResetRx       <= '1';
         elsif (receiveClock'event and receiveClock = '1') then
-            if (iSpaceWireResetOut = '1') then
-                iResetReceiveFIFO <= '1';
-            else
-                iResetReceiveFIFO <= '0';
-            end if;
+            -- 2-flop synchronizer of the link reset (system clock domain).
+            iSpaceWireResetRxMeta <= iSpaceWireResetOut;
+            iSpaceWireResetRx     <= iSpaceWireResetRxMeta;
 
-            if (iResetReceiveFIFO = '1') then
-                if (iMiddleOfReceivePacket = '1') then
-                    iMiddleOfReceivePacket <= '0';
-                    iReceiveFIFOWriteEEP   <= '1';
-                else
-                    iReceiveFIFOWriteEEP <= '0';
-                end if;
-            elsif (receiveFIFOWriteEnable1 = '1') then
-                if (iReceiveFIFOWriteData (8) = '1') then
-                    iMiddleOfReceivePacket <= '0';
-                else
-                    iMiddleOfReceivePacket <= '1';
-                end if;
+            iReceiveFIFOWriteEEP <= '0';
+            if (receiveFIFOWriteEnable1 = '1') then
+                -- a character from the receiver is written this cycle.
+                iMiddleOfReceivePacket <= not receiveDataControlFlag;
+            elsif (iSpaceWireResetRx = '1' and iMiddleOfReceivePacket = '1') then
+                iMiddleOfReceivePacket <= '0';
+                iReceiveFIFOWriteEEP   <= '1';
             end if;
         end if;
     end process;
 
-----------------------------------------------------------------------   
+----------------------------------------------------------------------
+-- Pass characters from the transmit FIFO to the transmitter, one at a
+-- time: a character is read only in the Run state (sendNCharacters =
+-- linkStatus(4)), handed over with transmitDataEnable, and the next one
+-- is read after transmitDataAccepted reports that it has been sent.
+-- The transmitter waits for credit itself.
+--
 -- ECSS-E-ST-50-12C 11.4 Link error recovery.
--- Delete data in the  transmitter buffer until the next EOP,
--- when detect  Error (SpaceWireReset) while sending
--- the Receive packet
+-- When a link error (SpaceWireReset) is detected while sending a packet,
+-- delete the rest of that packet from the transmit buffer, up to and
+-- including the next EOP or EEP.
 ----------------------------------------------------------------------
     process (clock, reset)
     begin
@@ -382,7 +369,7 @@ begin
                     if (iSpaceWireResetOut = '1' and iMiddleOfTransmitPacket = '1') then
                         transmitterWriteState <= transmitterWriteStateReset0;
                     else
-                        if (transmitFIFOEmpty = '0' and transmitReady = '1') then
+                        if (transmitFIFOEmpty = '0' and iSpaceWireResetOut = '0' and iLinkStatus(4) = '1') then
                             iTransmitFIFOReadEnable <= '1';
                             transmitterWriteState   <= transmitterWriteStateWrite0;
                         end if;
@@ -404,7 +391,7 @@ begin
                             transmitterWriteState   <= transmitterWriteStateReset0;
                         end if;
                     else
-                        if (transmitBusySynchronized = '1') then
+                        if (transmitDataAccepted = '1') then
                             if (transmitFIFOReadData (8) = '1') then
                                 iMiddleOfTransmitPacket <= '0';
                             else
@@ -439,18 +426,17 @@ begin
     end process;
 
 ----------------------------------------------------------------------
--- synchronize the Receive data receiving signal and the SystemClock.
+-- synchronize the Receive data receiving signal and the SystemClock
+-- (2-flop synchronizer).
 ----------------------------------------------------------------------
     process (clock, reset)
     begin
         if (reset = '1') then
+            iMiddleOfReceivePacketMeta         <= '0';
             iMiddleOfReceivePacketSynchronized <= '0';
         elsif (clock'event and clock = '1') then
-            if (iMiddleOfReceivePacket = '1') then
-                iMiddleOfReceivePacketSynchronized <= '1';
-            else
-                iMiddleOfReceivePacketSynchronized <= '0';
-            end if;
+            iMiddleOfReceivePacketMeta         <= iMiddleOfReceivePacket;
+            iMiddleOfReceivePacketSynchronized <= iMiddleOfReceivePacketMeta;
         end if;
     end process;
     

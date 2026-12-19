@@ -54,7 +54,7 @@ entity SpaceWireCODECIPLinkInterface is
         transmitDataEnable          : in  std_logic;
         transmitData                : in  std_logic_vector (7 downto 0);
         transmitDataControlFlag     : in  std_logic;
-        transmitReady               : out std_logic;
+        transmitDataAccepted        : out std_logic;
         transmitClockDivideValue    : in  std_logic_vector(5 downto 0);
         creditCount                 : out std_logic_vector (5 downto 0);
         outstandingCount           : out std_logic_vector (5 downto 0);
@@ -66,7 +66,7 @@ entity SpaceWireCODECIPLinkInterface is
         receiveFIFOWriteEnable1     : out std_logic;
         receiveData                 : out std_logic_vector (7 downto 0);
         receiveDataControlFlag      : out std_logic;
-        receiveFIFOCount            : in  std_logic_vector(5 downto 0);
+        receiveFIFOWriteCount       : in  std_logic_vector(5 downto 0);  -- receiveClock domain
         -- serial i/o.
         spaceWireDataOut            : out std_logic;
         spaceWireStrobeOut          : out std_logic;
@@ -128,15 +128,15 @@ architecture Behavioral of SpaceWireCODECIPLinkInterface is
             transmitDataEnable       : in  std_logic;
             transmitData             : in  std_logic_vector (7 downto 0);
             transmitDataControlFlag  : in  std_logic;
-            transmitReady            : out std_logic;
+            transmitDataAccepted     : out std_logic;
             enableTransmit           : in  std_logic;
             sendNulls                : in  std_logic;
             sendFCTs                 : in  std_logic;
             sendNCharacters          : in  std_logic;
             sendTimeCodes            : in  std_logic;
             gotFCT                   : in  std_logic;
-            gotNCharacter            : in  std_logic;
-            receiveFIFOCount         : in  std_logic_vector(5 downto 0);
+            receiveNCharacter        : in  std_logic;
+            receiveFIFOWriteCount    : in  std_logic_vector(5 downto 0);
             creditError              : out std_logic;
             transmitClockDivide      : in  std_logic_vector(5 downto 0);
             creditCountOut           : out std_logic_vector (5 downto 0);
@@ -276,6 +276,8 @@ architecture Behavioral of SpaceWireCODECIPLinkInterface is
     signal transmitEOPAsynchronous       : std_logic;
     signal transmitByteAsynchronous      : std_logic;
     signal characterMonitor              : std_logic_vector(6 downto 0);
+    signal iSendNCharactersReceiveMeta   : std_logic;
+    signal iSendNCharactersReceive       : std_logic;
 
 begin
 
@@ -327,7 +329,7 @@ begin
             transmitDataEnable       => transmitDataEnable,
             transmitData             => transmitData,
             transmitDataControlFlag  => transmitDataControlFlag,
-            transmitReady            => transmitReady,
+            transmitDataAccepted     => transmitDataAccepted,
             enableTransmit           => enableTransmit,
             --autoStart.     
             sendNulls                => sendNulls,
@@ -336,8 +338,8 @@ begin
             sendTimeCodes            => sendTimeCode,
             --tx_fct.
             gotFCT                   => gotFCT,
-            gotNCharacter            => gotNCharacter,
-            receiveFIFOCount         => receiveFIFOCount,
+            receiveNCharacter        => receiveFIFOWriteEnable0,
+            receiveFIFOWriteCount    => receiveFIFOWriteCount,
             creditError              => iCreditError,
             transmitClockDivide      => transmitClockDivideValue,
             creditCountOut           => creditCount,
@@ -435,7 +437,22 @@ begin
 
 
     receiveFIFOWriteEnable1  <= iReceiveFIFOWriteEnable1;
-    iReceiveFIFOWriteEnable1 <= (receiveFIFOWriteEnable0 and sendNCharacters);
+    iReceiveFIFOWriteEnable1 <= (receiveFIFOWriteEnable0 and iSendNCharactersReceive);
+
+----------------------------------------------------------------------
+-- sendNCharacters (system clock domain) synchronized to receiveClock,
+-- to enable the writes into the receive FIFO.
+----------------------------------------------------------------------
+    process (receiveClock, reset)
+    begin
+        if (reset = '1') then
+            iSendNCharactersReceiveMeta <= '0';
+            iSendNCharactersReceive     <= '0';
+        elsif (receiveClock'event and receiveClock = '1') then
+            iSendNCharactersReceiveMeta <= sendNCharacters;
+            iSendNCharactersReceive     <= iSendNCharactersReceiveMeta;
+        end if;
+    end process;
     iGotBit                  <= not receiveOff;
     spaceWireResetOut        <= spaceWireResetOutSignal;
 

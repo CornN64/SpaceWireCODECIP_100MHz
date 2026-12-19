@@ -1,0 +1,4 @@
+# ModelSim
+sim/work/
+sim/transcript
+*.wlf

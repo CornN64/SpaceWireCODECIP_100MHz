@@ -123,9 +123,9 @@ begin
 ----------------------------------------------------------------------
 -- Transmit EOP, EEP and 1Byte Increment Counter.
 ----------------------------------------------------------------------
-    process (clock, reset, statisticalInformationClear)
+    process (clock, reset)
     begin
-        if (reset = '1' or statisticalInformationClear = '1') then
+        if (reset = '1') then
             iTransmitEOPCount  <= (others => '0');
             iTransmitEEPCount  <= (others => '0');
             iTransmitByteCount <= (others => '0');
@@ -140,6 +140,12 @@ begin
                 if (iTransmitByteSynchronize = '1') then
                     iTransmitByteCount <= iTransmitByteCount + '1';
                 end if;
+                -- synchronous clear (clock domain).
+                if (statisticalInformationClear = '1') then
+                    iTransmitEOPCount  <= (others => '0');
+                    iTransmitEEPCount  <= (others => '0');
+                    iTransmitByteCount <= (others => '0');
+                end if;
             end if;
         end if;
     end process;
@@ -147,9 +153,9 @@ begin
 ----------------------------------------------------------------------
 -- receive EOP,EEP,1Byte Increment Counter.
 ----------------------------------------------------------------------
-    process (clock, reset, statisticalInformationClear)
+    process (clock, reset)
     begin
-        if (reset = '1' or statisticalInformationClear = '1') then
+        if (reset = '1') then
             iReceiveEOPCount  <= (others => '0');
             iReceiveEEPCount  <= (others => '0');
             iReceiveByteCount <= (others => '0');
@@ -164,6 +170,11 @@ begin
                 if (iReceiveByteSynchronize = '1') then
                     iReceiveByteCount <= iReceiveByteCount +'1';
                 end if;
+                if (statisticalInformationClear = '1') then
+                    iReceiveEOPCount  <= (others => '0');
+                    iReceiveEEPCount  <= (others => '0');
+                    iReceiveByteCount <= (others => '0');
+                end if;
             end if;
         end if;
     end process;
@@ -171,9 +182,9 @@ begin
 ----------------------------------------------------------------------
 -- SpaceWireLinkUP and SpaceWireLinkDown Increment Counter.
 ----------------------------------------------------------------------
-    process (clock, reset, statisticalInformationClear)
+    process (clock, reset)
     begin
-        if (reset = '1' or statisticalInformationClear = '1') then
+        if (reset = '1') then
             iLinkUpCount   <= (others => '0');
             iLinkDownCount <= (others => '0');
         else
@@ -183,6 +194,10 @@ begin
                 end if;
                 if (linkDownTransition = '1') then
                     iLinkDownCount <= iLinkDownCount + '1';
+                end if;
+                if (statisticalInformationClear = '1') then
+                    iLinkUpCount   <= (others => '0');
+                    iLinkDownCount <= (others => '0');
                 end if;
             end if;
         end if;

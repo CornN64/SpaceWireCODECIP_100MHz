@@ -20,12 +20,23 @@
 -- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 -- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 -- THE SOFTWARE.
+--
+-- Toggle synchronizer. Every rising edge of asynchronousIn (a signal driven by
+-- registers clocked by asynchronousClock) produces exactly one clock-cycle
+-- pulse on synchronizedOut, in the clock domain.
+--
+-- * The source side registers the input and toggles a flip-flop on each rising
+--   edge; the toggle level crosses into the clock domain through a 2-flop
+--   synchronizer and is edge detected there. No flip-flop is clocked by data.
+-- * Events are not lost as long as rising edges of asynchronousIn are at least
+--   about two clock periods (destination) apart.
+-- * reset is asserted asynchronously and released synchronously in each
+--   domain, so any reset (also one from another clock domain) can be used.
+--   An input that is already high when reset is released is not an event.
 -------------------------------------------------------------------------------
 
 library IEEE;
 use IEEE.STD_LOGIC_1164.all;
-use IEEE.STD_LOGIC_ARITH.all;
-use IEEE.STD_LOGIC_UNSIGNED.all;
 
 entity SpaceWireCODECIPSynchronizeOnePulse is
     port (
@@ -39,63 +50,71 @@ end SpaceWireCODECIPSynchronizeOnePulse;
 
 architecture Behavioral of SpaceWireCODECIPSynchronizeOnePulse is
 
-    signal iLatchedAsynchronous : std_logic;
-    signal iSynchronousRegister : std_logic;
-    signal iSynchronousClear    : std_logic;
-    signal iSynchronizedOut     : std_logic;
+    signal iSourceResetMeta      : std_logic;
+    signal iSourceReset          : std_logic;
+    signal iDestinationResetMeta : std_logic;
+    signal iDestinationReset     : std_logic;
+    signal iInputDelay           : std_logic;
+    signal iToggle               : std_logic;
+    signal iToggleSynchronize    : std_logic_vector(2 downto 0);
+    signal iSynchronizedOut      : std_logic;
 
 begin
 
-----------------------------------------------------------------------
--- Synchronize the asynchronous One Shot Pulse to Clock.
-----------------------------------------------------------------------
-
     synchronizedOut <= iSynchronizedOut;
-----------------------------------------------------------------------
--- latch the rising edge of the input signal.
-----------------------------------------------------------------------
-    process (asynchronousIn, reset, iSynchronousClear)
-    begin
-        if (reset = '1' or iSynchronousClear = '1') then
-            iLatchedAsynchronous <= '0';
-        elsif (asynchronousIn'event and asynchronousIn = '1') then
-            iLatchedAsynchronous <= '1';
-        end if;
-    end process;
 
 ----------------------------------------------------------------------
--- Synchronize a latch signal to Clock.
+-- Reset synchronizers: asynchronous assert, synchronous release.
 ----------------------------------------------------------------------
-    process (clock, reset, iSynchronousClear)
-    begin
-        if (reset = '1' or iSynchronousClear = '1') then
-            iSynchronousRegister <= '0';
-        elsif (clock'event and clock = '1') then
-            if (iLatchedAsynchronous = '1') then
-                iSynchronousRegister <= '1';
-            end if;
-        end if;
-    end process;
-
-----------------------------------------------------------------------
--- Output Clock synchronized One_Shot_Pulse and clear signal.
-----------------------------------------------------------------------
-    process (clock, reset, iSynchronousRegister)
+    process (asynchronousClock, reset)
     begin
         if (reset = '1') then
-            iSynchronizedOut  <= '0';
-            iSynchronousClear <= '0';
+            iSourceResetMeta <= '1';
+            iSourceReset     <= '1';
+        elsif (asynchronousClock'event and asynchronousClock = '1') then
+            iSourceResetMeta <= '0';
+            iSourceReset     <= iSourceResetMeta;
+        end if;
+    end process;
+
+    process (clock, reset)
+    begin
+        if (reset = '1') then
+            iDestinationResetMeta <= '1';
+            iDestinationReset     <= '1';
         elsif (clock'event and clock = '1') then
-            if (iSynchronousRegister = '1' and iSynchronousClear = '0') then
-                iSynchronizedOut  <= '1';
-                iSynchronousClear <= '1';
-            elsif (iSynchronousRegister = '1') then
-                iSynchronizedOut  <= '0';
-                iSynchronousClear <= '0';
-            else
-                iSynchronizedOut  <= '0';
-                iSynchronousClear <= '0';
+            iDestinationResetMeta <= '0';
+            iDestinationReset     <= iDestinationResetMeta;
+        end if;
+    end process;
+
+----------------------------------------------------------------------
+-- Source domain: toggle on every rising edge of the input.
+----------------------------------------------------------------------
+    process (asynchronousClock, iSourceReset)
+    begin
+        if (iSourceReset = '1') then
+            iInputDelay <= '1';
+            iToggle     <= '0';
+        elsif (asynchronousClock'event and asynchronousClock = '1') then
+            iInputDelay <= asynchronousIn;
+            if (asynchronousIn = '1' and iInputDelay = '0') then
+                iToggle <= not iToggle;
             end if;
+        end if;
+    end process;
+
+----------------------------------------------------------------------
+-- Destination domain: 2-flop synchronizer and edge detection.
+----------------------------------------------------------------------
+    process (clock, iDestinationReset)
+    begin
+        if (iDestinationReset = '1') then
+            iToggleSynchronize <= (others => '0');
+            iSynchronizedOut   <= '0';
+        elsif (clock'event and clock = '1') then
+            iToggleSynchronize <= iToggleSynchronize(1 downto 0) & iToggle;
+            iSynchronizedOut   <= iToggleSynchronize(2) xor iToggleSynchronize(1);
         end if;
     end process;
 

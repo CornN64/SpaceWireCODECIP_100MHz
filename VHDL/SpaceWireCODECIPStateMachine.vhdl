@@ -177,9 +177,9 @@ begin
 -- ECSS-E-ST-50-12C 8.5.3.7 RxErr.
 -- ECSS-E-ST-50-12C 8.5.3.8 CreditError.
 ----------------------------------------------------------------------
-    process (Clock, reset, creditError)
+    process (Clock, reset)
     begin
-        if (reset = '1' or creditError = '1') then
+        if (reset = '1') then
             linkState               <= linkStateErrorReset;
             iSpaceWireResetOut      <= '1';
             iEnableReceive          <= '0';
@@ -196,6 +196,10 @@ begin
             iLinkUpEnable           <= '0';
             
         elsif (Clock'event and Clock = '1') then
+            -- link up/down transitions are one clock-cycle pulses.
+            iLinkDownTransition <= '0';
+            iLinkUpTransition   <= '0';
+
             case linkState is
 
                 ----------------------------------------------------------------------
@@ -207,9 +211,8 @@ begin
                 when linkStateErrorReset =>
                     iLinkUpEnable <= '0';
                     if (iSendTimeCodes = '1') then
+                        -- first cycle after leaving the Run state.
                         iLinkDownTransition <= '1';
-                    else
-                        iLinkDownTransition <= '0';
                     end if;
 
                     --if (FIFOAvailable = '1') then --this hangs the link in disabled state after a LinkDisable with no recovery
@@ -258,6 +261,7 @@ begin
                 -- ECSS-E-ST-50-12C 8.5.2.4 Ready.
                 -- The state machine shall wait in the Ready state until the [Link Enabled]
                 -- guard becomes true and then it shall move on into the Started state.
+                -- [Link Enabled] = (not LinkDisabled) and (LinkStart or (AutoStart and gotNULL)).
                 -- If, while in the Ready state, a disconnection error is detected, or if 
                 -- after thegotNULL condition is set, a parity error or escape error occurs, 
                 -- or any character other than a NULL is received, then the state machine 
@@ -272,6 +276,8 @@ begin
                         iCharacterSequenceError <= '1';
                         iTimer6p4usReset        <= '1';
                         linkState               <= linkStateErrorReset;
+                    elsif (linkDisable = '1') then
+                        null;
                     elsif (autoStart = '1' and gotNullSynchronize = '1') then
                         iTimer12p8usStart <= '1';
                         linkState         <= linkStateStarted;
@@ -338,7 +344,10 @@ begin
                     elsif (after12p8us = '1') then
                         iTimer6p4usReset <= '1';
                         linkState        <= linkStateErrorReset;
-                    elsif (gotNCharacterSynchronize = '1') then
+                    elsif (creditError = '1') then
+                        iTimer6p4usReset <= '1';
+                        linkState        <= linkStateErrorReset;
+                    elsif (gotNCharacterSynchronize = '1' or gotTimeCodeSynchronize = '1') then
                         iCharacterSequenceError <= '1';
                         iTimer6p4usReset        <= '1';
                         linkState               <= linkStateErrorReset;
@@ -361,12 +370,13 @@ begin
                     iLinkUpEnable    <= '1';
 
                     if (iSendTimeCodes = '0') then
+                        -- first cycle in the Run state.
                         iLinkUpTransition <= '1';
-                    else
-                        iLinkUpTransition <= '0';
                     end if;
 
-                    if (linkDisable = '1' or receiveErrorsSynchronize = '1') then
+                    -- ECSS-E-ST-50-12C 8.5.3.8: a credit error moves the Run state
+                    -- to ErrorReset. creditError is synchronized to Clock.
+                    if (linkDisable = '1' or receiveErrorsSynchronize = '1' or creditError = '1') then
                         iTimer6p4usReset <= '1';
                         linkState        <= linkStateErrorReset;
 

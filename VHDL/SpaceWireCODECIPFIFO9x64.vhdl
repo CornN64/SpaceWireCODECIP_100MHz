@@ -166,7 +166,7 @@ begin
 ----------------------------------------------------------------------
 -- Write pointer of the buffer.
 ----------------------------------------------------------------------
-    process(iWriteReset, writeClock)
+    process(writeClock)
     begin
         if (writeClock'event and writeClock = '1') then
             if (iWriteReset = '1') then
@@ -194,7 +194,7 @@ begin
 ----------------------------------------------------------------------
 -- Change to Gray code.
 ----------------------------------------------------------------------
-    process(iWriteReset, writeClock)
+    process(writeClock)
     begin
         if (writeClock'event and writeClock = '1') then
             if (iWriteReset = '1') then
@@ -215,7 +215,7 @@ begin
 ----------------------------------------------------------------------
 -- Convert gray code Readpointer to binary Readpointer to calculate writeDataCount and full.
 ----------------------------------------------------------------------
-    process(iWriteReset, writeClock)
+    process(writeClock)
     begin
         if (writeClock'event and writeClock = '1') then
             if (iWriteReset = '1') then
@@ -237,7 +237,7 @@ begin
 ----------------------------------------------------------------------
 -- Convert gray code Writepointer to binary Writepointer to calculate readDataCount and empty.
 ----------------------------------------------------------------------
-    process(iReadReset, readClock)
+    process(readClock)
     begin
         if (readClock'event and readClock = '1') then
             if (iReadReset = '1') then
@@ -277,7 +277,7 @@ begin
 ----------------------------------------------------------------------
 -- Read pointer of the buffer.
 ----------------------------------------------------------------------
-    process(iReadReset, readClock)
+    process(readClock)
     begin
         if (readClock'event and readClock = '1') then
             if (iReadReset = '1') then
@@ -293,7 +293,7 @@ begin
 ----------------------------------------------------------------------
 -- Change to Gray code.
 ----------------------------------------------------------------------
-    process(iReadReset, readClock)
+    process(readClock)
     begin
         if (readClock'event and readClock = '1') then
             if (iReadReset = '1') then
