@@ -42,6 +42,10 @@ For synthesis, constrain the first flip-flop of each synchronizer as an asynchro
 - Only the `reset` input clears the FIFOs.
 - The receiver samples D and S with `receiveClock`, so the receive clock must be well above the incoming bit rate. The reference 167 MHz clock is enough for 100 Mb/s.
 
+## Documentation
+
+The user manual is [Documents/SpaceWire_CODEC_IP_User_Manual_Ver0.50_EN.pdf](Documents/SpaceWire_CODEC_IP_User_Manual_Ver0.50_EN.pdf). Its LaTeX source is in `Documents/src`; to rebuild it, run `pdflatex SpaceWire_CODEC_IP_User_Manual_EN.tex` twice in that folder and copy the PDF to `Documents`. Update the manual together with the VHDL.
+
 ## Simulation
 
 `sim/` holds self-checking testbenches; from that folder run `vsim -c -do run_tests.do`. Each prints `TEST PASSED` or `TEST FAILED`.
@@ -82,6 +86,7 @@ This shows the main integration path: the top-level codec instantiates the two c
 
 ## History
 
+- 2026/12/20: user manual Ver. 0.50 (English) written to match the current VHDL, with LaTeX source in `Documents/src`. It replaces the Japanese Ver. 0.40 manual and its English translation (both still in the git history)
 - 2026/12/19: link error recovery fixed. A link reset no longer clears the FIFOs: received data is kept and an interrupted packet ends with an EEP. On the transmit side only the rest of the interrupted packet is discarded, so the next packet is no longer lost
 - 2026/12/19: credit error fixed. An FCT that would take the credit count above 56 now raises a credit error instead of wrapping the counter to 0. The receive-side FCT decision no longer wraps either
 - 2026/12/19: clock-domain crossings reworked:

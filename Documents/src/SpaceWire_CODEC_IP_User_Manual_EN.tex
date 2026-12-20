@@ -1,0 +1,812 @@
+% SpaceWire CODEC IP Core - User Manual (English)
+% Build from this folder:  pdflatex SpaceWire_CODEC_IP_User_Manual_EN.tex  (run twice)
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[varqu,scaled=0.95]{zi4}
+\usepackage{microtype}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,margin=22mm,headheight=14pt]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\docversion}{Ver.\,0.50}
+\newcommand{\docdate}{20 December 2026}
+\newcommand{\sig}[1]{\texttt{#1}}
+\newcommand{\Hi}{``H''}
+\newcommand{\Lo}{``L''}
+
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{5pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.2}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{basicstyle=\ttfamily\footnotesize,columns=fullflexible,frame=single,
+        breaklines=true,backgroundcolor=\color{gray!8},rulecolor=\color{gray!50}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[L]{\footnotesize SpaceWire CODEC IP Core User Manual \docversion\ (English)}
+\fancyfoot[R]{\footnotesize Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+\begin{titlepage}
+\centering
+\vspace*{40mm}
+{\Large Open-source\par}
+\vspace{4mm}
+{\huge\bfseries SpaceWire CODEC IP Core\par}
+\vspace{8mm}
+{\LARGE User Manual\par}
+\vspace{12mm}
+{\Large \docversion\par}
+\vspace{4mm}
+{\large \docdate\par}
+\vfill
+\begin{minipage}{0.85\textwidth}\small
+This revision describes the VHDL source in this repository as of
+19 December 2026 (commit \texttt{89cf43f}). It is based on, and replaces, the
+English translation of the \emph{SpaceWire CODEC IP Core User Manual Ver.\,0.40}
+(Document No.\,230968001, 2013) by Shimafuji Electric Inc. The core is released
+under the MIT License by Shimafuji Electric Inc., Osaka University and JAXA. This
+revision is maintained with the source code and is not an official Shimafuji
+Electric publication.
+\end{minipage}
+\vspace{10mm}
+\end{titlepage}
+
+% ---------------------------------------------------------------- history
+\section*{Revision History}
+\begin{longtable}{@{}p{16mm}p{22mm}p{0.68\textwidth}@{}}
+\toprule
+Version & Date & Description\\
+\midrule
+0.10 & -- & \\
+0.20 & 2013/11/13 & First edition (Shimafuji Electric Inc.).\\
+0.30 & 2013/11/15 & \\
+0.40 & 2013/12/17 & Document name changed; notation changed (``SpaceWire CODEC IP''); timing
+examples added to the Clock section; explanation of the clocks added; figure frames added; note about
+character encoding added to the File Structure section.\\
+0.40 EN & 2026/09/29 & English translation of Ver.\,0.40.\\
+0.50 & 2026/12/20 & Updated to the current VHDL:
+\begin{itemize}[leftmargin=*,nosep]
+\item Interface: serial ports \sig{dout}, \sig{sout}, \sig{din}, \sig{sin}; \sig{LoopBack} generic;
+\sig{statisticalInformation} is a 256-bit vector (Sections~\ref{sec:generics}, \ref{sec:ports}).
+\item Configuration constants are declared in \texttt{SpaceWireCODECIP.vhdl}; the package file no
+longer exists (Sections~\ref{sec:constants}, \ref{sec:files}).
+\item New: clock domains and clock-domain crossings (Section~\ref{sec:clockdomains}).
+\item New: link error recovery as in ECSS-E-ST-50-12C 11.4 (Section~\ref{sec:recovery}).
+\item Credit error, state machine, time-code input, receiver synchronizer and statistics updated
+to the ECSS conformance fixes of 2026/12/19.
+\item FIFO full flag described exactly; FCT and event spacing rules in the Clock section rewritten.
+\item New: simulation testbenches (Section~\ref{sec:simulation}); Vivado XDC constraints
+(Section~\ref{sec:constraints}).
+\end{itemize}\\
+\bottomrule
+\end{longtable}
+
+\tableofcontents
+\clearpage
+
+% ================================================================ 1
+\section{Overview}
+SpaceWire is a communication interface and protocol specification for data communication between the
+on-board units of spacecraft.
+
+The SpaceWire CODEC IP is a VHDL core that implements a SpaceWire link interface on Xilinx and Altera
+(Intel) FPGAs. It is designed to comply with ECSS-E-ST-50-12C and supports data rates of up to
+100\,Mb/s.
+
+It can be used as the link layer of an RMAP target, a SpaceWire router or any other SpaceWire node.
+
+% ================================================================ 2
+\section{License and Disclaimer}
+\small
+Copyright (c) 2013 Shimafuji Electric Inc., Osaka University, JAXA.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the ``Software''), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED ``AS IS'', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+\normalsize
+
+% ================================================================ 3
+\section{Block Diagram}
+The Receiver decodes the SpaceWire input and writes the received N-Chars to the ReceiveFIFO. The
+Transmitter takes the N-Chars the host has written to the TransmitFIFO and sends them as Data and
+Strobe signals. Figure~\ref{fig:block} shows the blocks; Figure~\ref{fig:hier} shows the source files
+that implement them.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/block_diagram.png}
+\caption{SpaceWire CODEC IP block diagram.}
+\label{fig:block}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{lstlisting}[frame=none,backgroundcolor=\color{white}]
+SpaceWireCODECIP.vhdl
+|- SpaceWireCODECIPFIFO9x64.vhdl          (transmitFIFO, receiveFIFO)
+`- SpaceWireCODECIPLinkInterface.vhdl
+   |- SpaceWireCODECIPReceiverSynchronize.vhdl
+   |- SpaceWireCODECIPTransmitter.vhdl
+   |  `- SpaceWireCODECIPSynchronizeOnePulse.vhdl
+   |- SpaceWireCODECIPStateMachine.vhdl
+   |  `- SpaceWireCODECIPSynchronizeOnePulse.vhdl
+   |- SpaceWireCODECIPTimer.vhdl
+   |- SpaceWireCODECIPTimeCodeControl.vhdl
+   |  `- SpaceWireCODECIPSynchronizeOnePulse.vhdl
+   `- SpaceWireCODECIPStatisticalInformationCount.vhdl
+      `- SpaceWireCODECIPSynchronizeOnePulse.vhdl
+\end{lstlisting}
+\caption{Design hierarchy.}
+\label{fig:hier}
+\end{figure}
+
+\subsection{Clock Domains}\label{sec:clockdomains}
+The core uses three clocks. Table~\ref{tab:domains} lists the logic in each.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Clock & Signals and logic\\
+\midrule
+\sig{clock} (system) & All host ports (Section~\ref{sec:ports}); TransmitFIFO write and read
+side; ReceiveFIFO read side; StateMachine, Timer, TimeCode receive control, statistics.\\
+\sig{transmitClock} & Character transmitter, transmit rate divider, credit count (\sig{creditCount}).\\
+\sig{receiveClock} & Character receiver, ReceiveFIFO write side, receive-side flow control
+(\sig{outstandingCount}, FCT requests).\\
+\bottomrule
+\end{tabularx}
+\caption{Clock domains.}
+\label{tab:domains}
+\end{table}
+
+Every signal that crosses from one clock domain to another uses one of these structures:
+\begin{itemize}
+\item \textbf{Levels}: a 2-flop synchronizer.
+\item \textbf{Events} (one-cycle pulses): the toggle synchronizer
+\texttt{SpaceWireCODECIPSynchronizeOnePulse}. The source side toggles a flip-flop on each event; the
+toggle level crosses through a 2-flop synchronizer and is edge-detected in the destination domain.
+No flip-flop is clocked by data. An event is not lost as long as consecutive events are at least
+about two destination clock periods apart.
+\item \textbf{Buses}: the FIFO pointers cross in Gray code. The transmit clock divide value is taken
+over only when two consecutive synchronized samples agree.
+\item \textbf{Resets}: asserted asynchronously and released synchronously in each clock domain.
+\end{itemize}
+
+\sig{creditCount} belongs to the transmit clock domain and \sig{outstandingCount} to the receive clock
+domain. They are not synchronized to \sig{clock}; treat them as approximate status values.
+
+RTL simulation does not model metastability. The synchronizer structures make the crossings safe;
+they still need the timing constraints of Section~\ref{sec:constraints}.
+
+% ================================================================ 4
+\section{Module Functions}
+
+\subsection{Transmitter}
+The Transmitter sends NULLs, FCTs, Time-Codes and N-Chars as the StateMachine allows
+(Section~\ref{sec:sm}). It sends NULLs whenever it has nothing else to send.
+
+\textbf{Data path.} Characters are taken from the TransmitFIFO only in the Run state. The top level
+reads one character, hands it to the Transmitter and reads the next one only after the Transmitter has
+reported that the character was sent (an internal ``data accepted'' handshake).
+
+\textbf{Credit (transmit side flow control, ECSS-E-ST-50-12C 8.3).} The credit count is the number of
+N-Chars that the other end can still accept.
+\begin{itemize}
+\item Each FCT received adds 8 to the credit count; each N-Char sent subtracts 1.
+\item An N-Char is sent only while the credit count is not zero. Otherwise the Transmitter waits for an
+FCT and sends NULLs (or FCTs and Time-Codes) meanwhile.
+\item The credit count can be at most 56. An FCT that would raise it above 56 is not added and causes a
+credit error (ECSS-E-ST-50-12C 8.5.3.8). The credit error is held until the link is reset.
+\end{itemize}
+
+\textbf{FCTs (receive side flow control).} The receive-side flow control runs in the receive clock
+domain. The outstanding count is the number of N-Chars the other end may still send: each FCT sent adds
+8, each N-Char received subtracts 1. An FCT is requested while there is room for eight more characters
+in the ReceiveFIFO, that is while
+outstanding count $+$ ReceiveFIFO write count $\le 48$. An N-Char received while the outstanding
+count is zero is a credit error, held until the link is reset.
+
+\textbf{Rate.} The data rate is \sig{transmitClock} / (divide value $+$ 1). Until the link reaches
+the Run state the divide value is \sig{gInitializeTransmitClockDivideValue}, set for 10\,Mb/s
+(ECSS-E-ST-50-12C 8.6). In the Run state the Transmitter uses \sig{transmitClockDivideValue}. That
+input may be changed at any time, also while the link is running; the Transmitter takes a new value
+over once it has been stable for two \sig{transmitClock} cycles.
+
+\subsection{Receiver}
+The Data and Strobe inputs are synchronized to \sig{receiveClock} by a 2-flop synchronizer
+(Figure~\ref{fig:rxsync}) and then decoded.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[ff/.style={draw,minimum width=12mm,minimum height=10mm},>=Stealth,font=\small]
+\node[ff] (d1) at (0,0) {FF};
+\node[ff] (d2) at (4.5,0) {FF};
+\node[ff] (s1) at (0,-2) {FF};
+\node[ff] (s2) at (4.5,-2) {FF};
+\node[left=12mm of d1] (din) {\sig{din}};
+\node[left=12mm of s1] (sin) {\sig{sin}};
+\draw[->] (din) -- (d1);
+\draw[->] (sin) -- (s1);
+\draw[->] (d1) -- node[above]{\footnotesize\sig{iSpaceWireMeta(0)}} (d2);
+\draw[->] (s1) -- node[above]{\footnotesize\sig{iSpaceWireMeta(1)}} (s2);
+\draw[->] (d2) -- ++(1.5,0) node[right]{\sig{iSpaceWireSynchronize(0)}};
+\draw[->] (s2) -- ++(1.5,0) node[right]{\sig{iSpaceWireSynchronize(1)}};
+\node[anchor=east] (clk) at (-1.6,-3.3) {\sig{receiveClock}};
+\draw (clk.east) -- (5.7,-3.3);
+\draw[->] (0,-3.3) -- (s1.south);
+\draw[->] (4.5,-3.3) -- (s2.south);
+\draw (-1.0,-3.3) -- (-1.0,-0.95) -- (0,-0.95);
+\draw[->] (0,-0.95) -- (d1.south);
+\draw (5.7,-3.3) -- (5.7,-0.95) -- (4.5,-0.95);
+\draw[->] (4.5,-0.95) -- (d2.south);
+\foreach \p in {(-1.0,-3.3),(0,-3.3),(4.5,-3.3)} {\fill \p circle (1.2pt);}
+\end{tikzpicture}
+\caption{Data/Strobe input synchronizer (2-flop, \sig{receiveClock}).}
+\label{fig:rxsync}
+\end{figure}
+
+\begin{itemize}
+\item When an N-Char (data, EOP or EEP) is received, it is written to the ReceiveFIFO and the
+StateMachine is notified. Other characters are not written to the ReceiveFIFO.
+\item NULL, FCT and Time-Code receptions are reported to the StateMachine; FCTs also go to the
+Transmitter (credit count).
+\item A character whose parity check fails is never written to the ReceiveFIFO
+(ECSS-E-ST-50-12C 7.4). Parity errors and escape errors are reported to the StateMachine.
+\item If Data and Strobe do not change for about 850\,ns (\sig{gDisconnectCountValue} periods of
+\sig{receiveClock}), a disconnect error is reported to the StateMachine.
+\end{itemize}
+
+Figure~\ref{fig:nulltiming} shows how a NULL is decoded. Because of the 2-flop synchronizer,
+\sig{iSpaceWireSynchronize} follows the input two \sig{receiveClock} edges after it is sampled; the
+figure shows the value sampled at each edge.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/receiver_null_timing.png}
+\caption{Receiver: decoding of a NULL.}
+\label{fig:nulltiming}
+\end{figure}
+
+\subsection{StateMachine}\label{sec:sm}
+The StateMachine implements the link interface state machine of ECSS-E-ST-50-12C 8.5.2: link
+initialization, normal operation and error recovery. In every state except ErrorReset a receive
+error (disconnect, parity or escape error) moves the link to ErrorReset. The receive-side
+signals reach the StateMachine through synchronizers (Section~\ref{sec:clockdomains}).
+
+\begin{longtable}{@{}p{22mm}p{0.76\textwidth}@{}}
+\toprule
+State & Behaviour\\
+\midrule
+ErrorReset & Transmitter and Receiver are disabled (EnableTransmit and EnableReceive \Lo). After
+6.4\,\textmu s the state changes to ErrorWait.\\
+ErrorWait & EnableReceive becomes \Hi. After 12.8\,\textmu s the state changes to Ready. A receive
+error, or the reception of an FCT, N-Char or Time-Code (character sequence error), moves the link to
+ErrorReset.\\
+Ready & Waits until the link is enabled: \sig{linkDisable} is \Lo\ and either \sig{linkStart} is \Hi,
+or \sig{autoStart} is \Hi\ and a NULL has been received. The state then changes to Started. While
+\sig{linkDisable} is \Hi\ the link stays in Ready. A receive error, or the reception of an FCT, N-Char or
+Time-Code, moves the link to ErrorReset.\\
+Started & EnableTransmit and SendNULLs become \Hi; the Transmitter sends NULLs. When a NULL is received
+the state changes to Connecting. A receive error, \sig{linkDisable}, the reception of an FCT, N-Char
+or Time-Code, or 12.8\,\textmu s without a NULL since entering Started moves the link to ErrorReset.\\
+Connecting & SendFCTs becomes \Hi; the Transmitter sends FCTs. When an FCT is received the state
+changes to Run. The 12.8\,\textmu s timer restarts on entry into Connecting. A receive error,
+\sig{linkDisable}, a credit error, the reception of an N-Char or Time-Code, or 12.8\,\textmu s without
+an FCT since entering Connecting moves the link to ErrorReset.\\
+Run & SendNChar and SendTimeCode become \Hi; the Transmitter may send N-Chars and Time-Codes. A receive
+error, a credit error or \sig{linkDisable} moves the link to ErrorReset.\\
+\bottomrule
+\end{longtable}
+
+When the link enters ErrorReset, the link error recovery of Section~\ref{sec:recovery} is performed.
+
+\subsection{Timer}
+Generates the 6.4\,\textmu s and 12.8\,\textmu s timeouts that the StateMachine uses, counted in
+\sig{clock} periods (\sig{gTimer6p4usValue}, \sig{gTimer12p8usValue}). The 12.8\,\textmu s timer is
+restarted on entry into ErrorWait, Started and Connecting.
+
+\subsection{TimeCode}
+When a Time-Code is received, its value is output on \sig{timeOut} and \sig{controlFlagsOut}. If the
+received time value is exactly one more (modulo 64) than the previous one, \sig{tickOut} is pulsed for
+one \sig{clock} cycle. Otherwise the outputs are still updated, but \sig{tickOut} is not pulsed. After a
+\sig{reset} the expected first value is 1.
+
+\subsection{Statistical Information}
+Counts, in 32-bit counters:
+\begin{itemize}
+\item EOPs, EEPs and N-Chars sent by the Transmitter. They are counted when the character is actually
+sent.
+\item EOPs, EEPs and N-Chars received by the Receiver.
+\item The number of times the link came up (entered Run) and went down (left Run), including a link
+drop caused by a credit error.
+\end{itemize}
+Each counter wraps after $2^{32}-1$. While \sig{statisticalInformationClear} is \Hi\ at a rising
+edge of \sig{clock}, all counters are cleared (synchronous clear; one cycle is enough).
+
+\subsection{TransmitFIFO}
+A 9-bit $\times$ 64 FIFO into which the host writes the N-Chars to be sent. Both sides are clocked by
+\sig{clock}. \sig{transmitFIFOFull} becomes \Hi\ when more than 56 characters are stored (see
+Section~\ref{sec:txfifotiming}).
+
+\subsection{ReceiveFIFO}
+A 9-bit $\times$ 64 FIFO into which the Receiver writes the received N-Chars (data, EOP, EEP). It is
+written with \sig{receiveClock} and read with \sig{clock}. \sig{receiveFIFOEmpty} is \Hi\ when the FIFO
+holds no data. The flow control (FCTs) keeps the number of characters in the FIFO at 56 or less.
+
+Only the \sig{reset} input clears the FIFOs; a link error does not.
+
+\subsection{Link Error Recovery}\label{sec:recovery}
+When the link goes to ErrorReset (a link error, or \sig{linkDisable}), the core recovers as required
+by ECSS-E-ST-50-12C 11.4:
+\begin{itemize}
+\item \textbf{Receive side.} If the last character written to the ReceiveFIFO was not an EOP or EEP, an
+EEP (\sig{receiveFIFODataOut} = \texttt{"100000001"}) is written to terminate the interrupted packet.
+Data received before the error stays in the FIFO.
+\item \textbf{Transmit side.} If a packet was being sent, the rest of it is read from the TransmitFIFO
+and discarded, up to and including its EOP or EEP. Other packets queued in the FIFO are kept and sent
+after the link is up again.
+\end{itemize}
+If the host had not finished writing the interrupted packet, whatever it writes next, up to the first
+EOP or EEP, is treated as the rest of that packet and discarded. To avoid losing a new packet, close the
+open packet with an EOP or EEP first.
+
+\subsection{Loopback Mode}
+With the generic \sig{LoopBack} = 1, the receiver inputs are connected internally to the transmitter
+outputs and \sig{din}/\sig{sin} are ignored. \sig{dout}/\sig{sout} are still driven. This mode is for
+testing only; use \sig{LoopBack} = 0 in normal operation.
+
+% ================================================================ 5
+\section{Interface Signals}
+All host ports are sampled or driven on the rising edge of \sig{clock}. An input is active when \Hi; an
+output indicates the active condition when \Hi.
+
+\subsection{Generic}\label{sec:generics}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Generic & Type & Description\\
+\midrule
+\sig{LoopBack} & integer, default 0 & 1: internal loopback of \sig{dout}/\sig{sout} to the receiver for
+testing. 0: normal operation.\\
+\bottomrule
+\end{tabularx}
+
+\subsection{Ports}\label{sec:ports}
+\small
+\begin{longtable}{@{}p{46mm}p{7mm}>{\raggedright\arraybackslash}p{0.6\textwidth}@{}}
+\toprule
+Signal & I/O & Description\\
+\midrule
+\endhead
+\multicolumn{3}{@{}l}{\textit{Clocks and reset}}\\
+\sig{clock} & I & System clock. All host ports belong to this clock domain.\\
+\sig{transmitClock} & I & Transmit clock.\\
+\sig{receiveClock} & I & Receive clock.\\
+\sig{reset} & I & Reset (asynchronous assert). Resets the whole core, including the FIFOs.\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{TransmitFIFO}}\\
+\sig{transmitFIFOWriteEnable} & I & Write enable.\\
+\sig{transmitFIFODataIn[8:0]} & I & Write data. Bit 8 = 0: data byte in bits 7..0. Bit 8 = 1: control
+character; \texttt{"100000000"} = EOP, \texttt{"100000001"} = EEP.\\
+\sig{transmitFIFOFull} & O & Full: more than 56 characters stored.\\
+\sig{transmitFIFODataCount[5:0]} & O & Number of characters stored (read-side count).\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{ReceiveFIFO}}\\
+\sig{receiveFIFOReadEnable} & I & Read enable.\\
+\sig{receiveFIFODataOut[8:0]} & O & Read data, same coding as \sig{transmitFIFODataIn}.\\
+\sig{receiveFIFOFull} & O & Full (write side, more than 56 stored; not expected in normal operation
+because of the flow control).\\
+\sig{receiveFIFOEmpty} & O & Empty.\\
+\sig{receiveFIFODataCount[5:0]} & O & Number of characters stored (read-side count).\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Time-Codes}}\\
+\sig{tickIn} & I & One-cycle pulse: send a Time-Code. See Section~\ref{sec:txtimecode}.\\
+\sig{timeIn[5:0]} & I & Time value to send; captured at \sig{tickIn}.\\
+\sig{controlFlagsIn[1:0]} & I & Control flags to send; captured at \sig{tickIn}.\\
+\sig{tickOut} & O & One-cycle pulse: a valid Time-Code was received.\\
+\sig{timeOut[5:0]} & O & Received time value.\\
+\sig{controlFlagsOut[1:0]} & O & Received control flags.\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Link control and status}}\\
+\sig{linkStart} & I & \Hi: start the link. In Ready the state changes to Started. \Lo: no link
+start.\\
+\sig{linkDisable} & I & \Hi: disable the link. The link goes to ErrorReset (if it was in Started,
+Connecting or Run) and then stays in Ready. \Lo: release.\\
+\sig{autoStart} & I & \Hi: auto-start. In Ready the link starts when a NULL is received.
+\Lo: auto-start disabled.\\
+\sig{transmitClockDivideValue[5:0]} & I & Transmit rate in the Run state:
+rate = \sig{transmitClock} / (\sig{transmitClockDivideValue} + 1).\\
+\sig{creditCount[5:0]} & O & Credit count: number of N-Chars the other end can still accept (+8 per FCT
+received, $-$1 per N-Char sent). \sig{transmitClock} domain, approximate.\\
+\sig{outstandingCount[5:0]} & O & Outstanding count: number of N-Chars the other end may still send
+(+8 per FCT sent, $-$1 per N-Char received). \sig{receiveClock} domain, approximate.\\
+\sig{linkStatus[15:0]} & O & Link status, Table~\ref{tab:linkstatus}.\\
+\sig{errorStatus[7:0]} & O & Error status, Table~\ref{tab:errorstatus}.\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Activity}}\\
+\sig{transmitActivity} & O & One-cycle pulse when a character is read from the TransmitFIFO (for
+sending, or when discarding the rest of an interrupted packet).\\
+\sig{receiveActivity} & O & Pulse (\sig{receiveClock} domain) when a received character is written to
+the ReceiveFIFO.\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{SpaceWire}}\\
+\sig{din} & I & SpaceWire Data input.\\
+\sig{sin} & I & SpaceWire Strobe input.\\
+\sig{dout} & O & SpaceWire Data output.\\
+\sig{sout} & O & SpaceWire Strobe output.\\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Statistics}}\\
+\sig{statisticalInformation[255:0]} & O & Eight 32-bit counters, Table~\ref{tab:stats}.\\
+\sig{statisticalInformationClear} & I & \Hi\ at a rising edge of \sig{clock}: clear all counters.\\
+\bottomrule
+\end{longtable}
+\normalsize
+
+\begin{longtable}{@{}p{22mm}p{0.76\textwidth}@{}}
+\caption{\sig{linkStatus} bits.}\label{tab:linkstatus}\\
+\toprule
+Bit & Description\\
+\midrule
+0 & EnableTransmit. \Hi\ from Started; \Lo\ on link down or an error during link initialization.\\
+1 & EnableReceive. \Hi\ from ErrorWait; \Lo\ on link down or an error during link initialization.\\
+2 & SendNULLs. \Hi\ from Started; \Lo\ on link down or an error during link initialization.\\
+3 & SendFCTs. \Hi\ from Connecting; \Lo\ on link down or an error during link initialization.\\
+4 & SendNChar. \Hi\ in Run; \Lo\ on link down.\\
+5 & SendTimeCode. \Hi\ in Run; \Lo\ on link down.\\
+6 & Reserved, \texttt{0}.\\
+7 & SpaceWireReset. \Hi\ in ErrorReset; \Lo\ from ErrorWait.\\
+8 & Link up. \Hi\ in Run; \Lo\ when the link goes down.\\
+9 & One-cycle pulse when the Transmitter sends an N-Char.\\
+10 & One-cycle pulse when the Receiver receives an N-Char.\\
+11 & One-cycle pulse when the Receiver receives a NULL.\\
+12 & One-cycle pulse when the Receiver receives an FCT.\\
+13 & One-cycle pulse when the Receiver receives an EOP.\\
+14 & One-cycle pulse when the Receiver receives an EEP.\\
+15 & Reserved, \texttt{0}.\\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{@{}p{22mm}p{0.76\textwidth}@{}}
+\caption{\sig{errorStatus} bits. All error bits are cleared when the link enters
+ErrorReset.}\label{tab:errorstatus}\\
+\toprule
+Bit & Description\\
+\midrule
+0 & CharacterSequenceError. \Hi\ when an unexpected character is received during link
+initialization: an FCT, N-Char or Time-Code in ErrorWait, Ready or Started; an N-Char or Time-Code
+in Connecting.\\
+1 & CreditError. \Hi\ when an FCT is received that would raise the credit count above 56, or when an
+N-Char is received while the outstanding count is 0.\\
+2 & RxErr. \Hi\ when a parity, disconnect or escape error is detected while EnableReceive is \Hi.\\
+3 & Reserved, \texttt{0}.\\
+4 & ParityError. \Hi\ when a parity error is detected while EnableReceive is \Hi.\\
+5 & DisconnectError. \Hi\ when Data and Strobe do not change for about 850\,ns while EnableReceive is
+\Hi.\\
+6 & EscapeError. \Hi\ when the character received after an ESC is not an FCT (ESC+FCT = NULL;
+ESC+data = Time-Code) while EnableReceive is \Hi.\\
+7 & Reserved, \texttt{0}.\\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{@{}p{30mm}p{0.7\textwidth}@{}}
+\caption{\sig{statisticalInformation}: word $n$ is \sig{statisticalInformation}$[32n+31:32n]$.}
+\label{tab:stats}\\
+\toprule
+Word (bits) & Counter\\
+\midrule
+0 (31:0) & EOPs sent by the Transmitter.\\
+1 (63:32) & EOPs received by the Receiver.\\
+2 (95:64) & EEPs sent by the Transmitter.\\
+3 (127:96) & EEPs received by the Receiver.\\
+4 (159:128) & N-Chars sent by the Transmitter.\\
+5 (191:160) & N-Chars received by the Receiver.\\
+6 (223:192) & Number of times the link came up (entered Run).\\
+7 (255:224) & Number of times the link went down (left Run).\\
+\bottomrule
+\end{longtable}
+
+% ================================================================ 6
+\section{Timing Diagrams}
+
+\subsection{TransmitFIFO}\label{sec:txfifotiming}
+The host writes N-Chars to be sent into the TransmitFIFO. If \sig{transmitFIFOWriteEnable} is \Hi\ at
+a rising edge of \sig{clock}, \sig{transmitFIFODataIn} is written.
+
+\sig{transmitFIFOFull} is computed on the write side and becomes \Hi\ when more than 56 characters are
+stored, that is with the 57th character. \sig{transmitFIFODataCount} is the read-side count and lags
+the writes by a few \sig{clock} cycles, so in Figure~\ref{fig:txfifo} \sig{transmitFIFOFull} rises while
+the count still shows 38h (56).
+
+Note: the FIFO holds at most 63 characters. After \sig{transmitFIFOFull} has become \Hi, at most 6 more
+characters can be written; further writes overwrite unread data and corrupt the count. Stop writing
+when \sig{transmitFIFOFull} is \Hi.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/transmit_fifo_timing.png}
+\caption{TransmitFIFO write.}
+\label{fig:txfifo}
+\end{figure}
+
+\subsection{ReceiveFIFO}
+The ReceiveFIFO contains the N-Chars received over SpaceWire. Control characters other than EOP and
+EEP are not written to it. If \sig{receiveFIFOReadEnable} is \Hi\ at a rising edge of \sig{clock}, one
+character is read. Do not read while \sig{receiveFIFOEmpty} is \Hi; take care when reading
+continuously.
+
+A packet interrupted by a link error ends with an EEP (Section~\ref{sec:recovery}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/receive_fifo_timing.png}
+\caption{ReceiveFIFO read.}
+\label{fig:rxfifo}
+\end{figure}
+
+\subsection{Transmit Time-Code}\label{sec:txtimecode}
+When \sig{tickIn} is pulsed for one \sig{clock} cycle, the values of \sig{timeIn} and
+\sig{controlFlagsIn} in that cycle are captured and sent as a Time-Code (in the Run state).
+\sig{timeIn} and \sig{controlFlagsIn} must be valid in the \sig{tickIn} cycle and may change right
+after it.
+
+The \sig{tickIn} event crosses into the transmit clock domain through a toggle synchronizer. A
+\sig{tickIn} that arrives while a Time-Code is still being sent is ignored (Figure~\ref{fig:tickin}).
+Keep consecutive \sig{tickIn} pulses at least a few microseconds apart; Time-Codes are normally much
+further apart.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/transmit_timecode_timing.png}
+\caption{Transmit Time-Code.}
+\label{fig:txtc}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/tickin_validity.png}
+\caption{\sig{tickIn} during Time-Code transmission (illustration; the exact window depends on the
+synchronizer delay).}
+\label{fig:tickin}
+\end{figure}
+
+\subsection{Receive Time-Code}
+When a Time-Code is received, its value appears on \sig{timeOut} and \sig{controlFlagsOut}, and
+\sig{tickOut} is pulsed for one \sig{clock} cycle if the value is valid (Section 4.5).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/receive_timecode_timing.png}
+\caption{Receive Time-Code.}
+\label{fig:rxtc}
+\end{figure}
+
+% ================================================================ 7
+\section{Configuration Constants}\label{sec:constants}
+The constants below are declared at the top of the architecture in \texttt{SpaceWireCODECIP.vhdl}
+and passed to \texttt{SpaceWireCODECIPLinkInterface} as generics. Change them to match the input
+clocks.
+
+\small
+\begin{longtable}{@{}p{58mm}p{27mm}p{0.37\textwidth}@{}}
+\toprule
+Constant & Type & Description\\
+\midrule
+\sig{gDisconnectCountValue} & integer, 0 to 255 & Disconnect timeout, in \sig{receiveClock} periods:
+a disconnect error is reported when Data and Strobe do not change for about 850\,ns.
+Value = 850\,ns / $T_{\mathrm{receiveClock}}$. Default 141 (166\,MHz).\\
+\sig{gTimer6p4usValue} & integer, 0 to 1023 & 6.4\,\textmu s timeout, in \sig{clock} periods.
+Value = 6400\,ns / $T_{\mathrm{clock}}$. Default 320 (50\,MHz).\\
+\sig{gTimer12p8usValue} & integer, 0 to 2047 & 12.8\,\textmu s timeout, in \sig{clock} periods.
+Value = 12800\,ns / $T_{\mathrm{clock}}$. Default 640 (50\,MHz).\\
+\sig{gInitializeTransmitClockDivideValue} & std\_logic\_vector (5 downto 0) & Transmit divide value
+until the Run state, for a 10\,Mb/s initialization rate.
+Value = $f_{\mathrm{transmitClock}}$[MHz] / 10 $-$ 1. Default \texttt{"001001"} = 9 (100\,MHz).\\
+\bottomrule
+\end{longtable}
+\normalsize
+
+% ================================================================ 8
+\section{File Structure}\label{sec:files}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+File & Description\\
+\midrule
+\texttt{VHDL/SpaceWireCODECIP.vhdl} & Top level: FIFOs, link interface, link error recovery,
+configuration constants, loopback.\\
+\texttt{VHDL/SpaceWireCODECIPLinkInterface.vhdl} & Link interface top level.\\
+\texttt{VHDL/SpaceWireCODECIPReceiverSynchronize.vhdl} & Receiver.\\
+\texttt{VHDL/SpaceWireCODECIPTransmitter.vhdl} & Transmitter and flow control (credit and
+outstanding counts).\\
+\texttt{VHDL/SpaceWireCODECIPStateMachine.vhdl} & Link interface state machine.\\
+\texttt{VHDL/SpaceWireCODECIPTimer.vhdl} & 6.4\,\textmu s and 12.8\,\textmu s timers.\\
+\texttt{VHDL/SpaceWireCODECIPTimeCodeControl.vhdl} & Time-Code receive control.\\
+\texttt{VHDL/SpaceWireCODECIPStatisticalInformationCount.vhdl} & Statistics counters.\\
+\texttt{VHDL/SpaceWireCODECIPFIFO9x64.vhdl} & 9 $\times$ 64 dual-clock FIFO.\\
+\texttt{VHDL/SpaceWireCODECIPSynchronizeOnePulse.vhdl} & Toggle synchronizer for events.\\
+\texttt{sim/*.vhd}, \texttt{sim/run\_tests.do} & Self-checking testbenches
+(Section~\ref{sec:simulation}).\\
+\bottomrule
+\end{tabularx}
+
+The sources are VHDL-93 and also compile as VHDL-2008. Compile order: as listed in
+\texttt{sim/run\_tests.do}. The character encoding of the source files is UTF-8.
+
+% ================================================================ 9
+\section{Simulation}\label{sec:simulation}
+The \texttt{sim} folder holds self-checking testbenches. From that folder run
+\texttt{vsim -c -do run\_tests.do} (ModelSim/Questa). Each testbench prints \texttt{TEST PASSED} or
+\texttt{TEST FAILED}.
+
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Testbench & What it checks\\
+\midrule
+\texttt{tb\_receiver} & Hand-made DS bit stream; a character whose parity check fails is not written
+to the receive FIFO (ECSS-E-ST-50-12C 7.4).\\
+\texttt{tb\_credit} & Credit count limit and credit error; receive-side FCT generation, outstanding
+count and credit error (8.3, 8.5.3.8).\\
+\texttt{tb\_state\_machine} & State machine and timer: 12.8\,\textmu s Connecting timeout counted from
+entry into Connecting; Time-Code in Connecting is a sequence error; credit error in Run; link up/down
+statistics (8.5.2).\\
+\texttt{tb\_link\_recovery} & Loopback link error recovery (11.4): EEP on the receive side, discarding
+of the interrupted packet on the transmit side, no loss of other data.\\
+\texttt{tb\_two\_nodes} & Two codecs with unrelated clocks (50/100/166\,MHz and 40/80/150\,MHz) at 100
+and 80\,Mb/s: \sig{linkDisable} in Ready, random packets in both directions with a slow reader,
+Time-Codes with control flags, error status and statistics.\\
+\bottomrule
+\end{tabularx}
+
+% ================================================================ 10
+\section{Performance}
+The resource utilization below was measured in 2013 for the original version of the core (Xilinx
+Spartan-6 XC6SLX75, ISE 14.4). It has not been measured again for this version. The reworked
+Transmitter and the added synchronizers use somewhat more flip-flops; synthesize the core for your
+device to get current figures. Results depend on the device and synthesis options.
+
+\begin{tabularx}{\textwidth}{@{}Xrrrr@{}}
+\toprule
+Module (2013) & Flip-flops & LUTs & Slices & RAM (LUT)\\
+\midrule
+SpaceWireCODECIP & 691 & 662 & 306 & 24\\
+SpaceWireCODECIPReceiverSynchronize & 59 & 104 & 39 & 0\\
+SpaceWireCODECIPTransmitter & 114 & 116 & 63 & 0\\
+SpaceWireCODECIPStateMachine & 28 & 30 & 27 & 0\\
+SpaceWireCODECIPTimer & 24 & 25 & 24 & 0\\
+SpaceWireCODECIPTimeCodeControl & 25 & 9 & 9 & 0\\
+SpaceWireCODECIPStatisticalInformationCount & 274 & 266 & 86 & 0\\
+SpaceWireCODECIPFIFO9x64 & 82 & 77 & 25 & 12\\
+\bottomrule
+\end{tabularx}
+
+% ================================================================ 11
+\section{Timing Constraints and Clocks}\label{sec:constraints}
+
+\subsection{Constraints}
+Constrain each clock with its period. All crossings between \sig{clock}, \sig{transmitClock} and
+\sig{receiveClock} go through synchronizers (Section~\ref{sec:clockdomains}). Constrain the paths into
+the first flip-flop of each synchronizer as asynchronous. For the Gray-coded FIFO pointers a
+data-path-only maximum delay (about one period of the faster clock) is preferred to a plain false
+path, because it also bounds the skew between the pointer bits.
+
+Example for 100\,Mb/s (\sig{clock} 50\,MHz, \sig{transmitClock} 100\,MHz, \sig{receiveClock}
+166.6\,MHz).
+
+Vivado (XDC):
+\begin{lstlisting}
+create_clock -name SYS_CLK -period 20.0 [get_ports clock]
+create_clock -name TX_CLK  -period 10.0 [get_ports transmitClock]
+create_clock -name RX_CLK  -period  6.0 [get_ports receiveClock]
+set_max_delay -datapath_only 6.0 -from [get_clocks SYS_CLK] -to [get_clocks TX_CLK]
+set_max_delay -datapath_only 6.0 -from [get_clocks TX_CLK]  -to [get_clocks SYS_CLK]
+set_max_delay -datapath_only 6.0 -from [get_clocks TX_CLK]  -to [get_clocks RX_CLK]
+set_max_delay -datapath_only 6.0 -from [get_clocks RX_CLK]  -to [get_clocks TX_CLK]
+set_max_delay -datapath_only 6.0 -from [get_clocks SYS_CLK] -to [get_clocks RX_CLK]
+set_max_delay -datapath_only 6.0 -from [get_clocks RX_CLK]  -to [get_clocks SYS_CLK]
+\end{lstlisting}
+
+ISE (UCF), as in the original manual (TIG on all crossings):
+\begin{lstlisting}
+NET "clock"         TNM_NET = "SYS_CLK";
+NET "transmitClock" TNM_NET = "TX_CLK";
+NET "receiveClock"  TNM_NET = "RX_CLK";
+TIMESPEC TS_SYS_CLK_to_TX_CLK = FROM "SYS_CLK" TO "TX_CLK" TIG;
+TIMESPEC TS_TX_CLK_to_SYS_CLK = FROM "TX_CLK" TO "SYS_CLK" TIG;
+TIMESPEC TS_TX_CLK_to_RX_CLK  = FROM "TX_CLK" TO "RX_CLK"  TIG;
+TIMESPEC TS_RX_CLK_to_TX_CLK  = FROM "RX_CLK" TO "TX_CLK"  TIG;
+TIMESPEC TS_SYS_CLK_to_RX_CLK = FROM "SYS_CLK" TO "RX_CLK" TIG;
+TIMESPEC TS_RX_CLK_to_SYS_CLK = FROM "RX_CLK" TO "SYS_CLK" TIG;
+TIMESPEC "TS_clk"   = PERIOD "SYS_CLK" 20 ns HIGH 50 %;
+TIMESPEC "TS_txclk" = PERIOD "TX_CLK"  10 ns HIGH 50 %;
+TIMESPEC "TS_rxclk" = PERIOD "RX_CLK"   6 ns HIGH 50 %;
+\end{lstlisting}
+In ISE, a \texttt{DATAPATHONLY} maximum delay
+(e.g.\ \texttt{FROM "SYS\_CLK" TO "RX\_CLK" 6 ns DATAPATHONLY;}) can be used instead of TIG to
+bound the Gray-pointer skew.
+
+\subsection{Clocks}
+The core needs \sig{clock}, \sig{transmitClock} and \sig{receiveClock}. They may be unrelated.
+Recommended clocks for 100\,Mb/s:
+
+\begin{tabularx}{0.7\textwidth}{@{}Xl@{}}
+\toprule
+Parameter & Recommended value\\
+\midrule
+\sig{clock} & 50--100\,MHz\\
+\sig{transmitClock} & 100.0\,MHz\\
+\sig{receiveClock} & 166.6\,MHz\\
+\sig{gInitializeTransmitClockDivideValue} & \texttt{"001001"} (9)\\
+\sig{gDisconnectCountValue} & 141\\
+\sig{gTimer6p4usValue} / \sig{gTimer12p8usValue} & 320 / 640 at 50\,MHz\\
+\bottomrule
+\end{tabularx}
+
+Conditions on the clocks:
+\begin{itemize}
+\item \textbf{receiveClock.} The Receiver samples Data and Strobe with \sig{receiveClock}; it must be
+well above the highest incoming bit rate, about 1.5 times or more (166.6\,MHz for 100\,Mb/s).
+\item \textbf{FCT spacing.} Received FCTs are passed from the receive to the transmit clock domain
+as events. Two FCTs can arrive 4 bit periods apart (40\,ns at 100\,Mb/s), and events must be at least
+about two destination clock periods apart (Section~\ref{sec:clockdomains}). Therefore
+\sig{transmitClock} should be at least about half of the highest incoming bit rate (50\,MHz or more
+for 100\,Mb/s). With a slower \sig{transmitClock}, back-to-back FCTs can be lost and the credit count
+falls behind the outstanding count of the other end; the link then runs slower or stalls completely.
+\item \textbf{clock.} Receive events reach the statistics and the StateMachine in the \sig{clock}
+domain. N-Chars arrive at least 10 bit periods apart (100\,ns at 100\,Mb/s); keep \sig{clock} high
+enough that this is at least two \sig{clock} periods (50\,MHz or more at 100\,Mb/s).
+\item When \sig{transmitClock} is lower than 100\,MHz, scale \sig{receiveClock} and the constants
+accordingly.
+\end{itemize}
+
+Example: \sig{transmitClock} lower than 100\,MHz (maximum rate 50\,Mb/s).
+
+\begin{tabularx}{0.7\textwidth}{@{}Xl@{}}
+\toprule
+Parameter & Value\\
+\midrule
+\sig{clock} & 50.0\,MHz\\
+\sig{transmitClock} & 50.0\,MHz\\
+\sig{receiveClock} & 83.3\,MHz\\
+\sig{gInitializeTransmitClockDivideValue} & \texttt{"000100"} (4)\\
+\sig{gDisconnectCountValue} & 71\\
+\bottomrule
+\end{tabularx}
+
+Example of a combination that does \emph{not} work: \sig{transmitClock} = 10\,MHz (10\,Mb/s
+transmit) with a 100\,Mb/s incoming link (\sig{receiveClock} = 166.6\,MHz). FCTs received 40\,ns
+apart are closer than two \sig{transmitClock} periods (200\,ns), so they can be lost.
+
+\end{document}

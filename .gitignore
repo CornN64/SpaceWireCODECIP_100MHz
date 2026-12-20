@@ -2,3 +2,10 @@
 sim/work/
 sim/transcript
 *.wlf
+
+# LaTeX build files (Documents/src)
+Documents/src/*.aux
+Documents/src/*.log
+Documents/src/*.out
+Documents/src/*.toc
+Documents/src/*.pdf
