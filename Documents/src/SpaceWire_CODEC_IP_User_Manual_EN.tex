@@ -100,6 +100,7 @@ to the ECSS conformance fixes of 2026/12/19.
 \item FIFO full flag described exactly; FCT and event spacing rules in the Clock section rewritten.
 \item New: simulation testbenches (Section~\ref{sec:simulation}); Vivado XDC constraints
 (Section~\ref{sec:constraints}).
+\item Clock rules checked by simulation with a link partner that sends FCTs, EOPs and EEPs back to back.
 \end{itemize}\\
 \bottomrule
 \end{longtable}
@@ -737,6 +738,10 @@ set_max_delay -datapath_only 6.0 -from [get_clocks RX_CLK]  -to [get_clocks TX_C
 set_max_delay -datapath_only 6.0 -from [get_clocks SYS_CLK] -to [get_clocks RX_CLK]
 set_max_delay -datapath_only 6.0 -from [get_clocks RX_CLK]  -to [get_clocks SYS_CLK]
 \end{lstlisting}
+If the clocks come from an MMCM or PLL, do not create them again: use the generated clocks, for
+example \texttt{[get\_clocks -of\_objects [get\_pins <mmcm>/CLKOUT0]]}. Do not also declare the three clocks
+asynchronous with \texttt{set\_clock\_groups -asynchronous}: clock groups take precedence over
+\texttt{set\_max\_delay}, so the Gray-pointer paths would no longer be bounded.
 
 ISE (UCF), as in the original manual (TIG on all crossings):
 \begin{lstlisting}
@@ -782,11 +787,20 @@ well above the highest incoming bit rate, about 1.5 times or more (166.6\,MHz fo
 as events. Two FCTs can arrive 4 bit periods apart (40\,ns at 100\,Mb/s), and events must be at least
 about two destination clock periods apart (Section~\ref{sec:clockdomains}). Therefore
 \sig{transmitClock} should be at least about half of the highest incoming bit rate (50\,MHz or more
-for 100\,Mb/s). With a slower \sig{transmitClock}, back-to-back FCTs can be lost and the credit count
-falls behind the outstanding count of the other end; the link then runs slower or stalls completely.
-\item \textbf{clock.} Receive events reach the statistics and the StateMachine in the \sig{clock}
-domain. N-Chars arrive at least 10 bit periods apart (100\,ns at 100\,Mb/s); keep \sig{clock} high
-enough that this is at least two \sig{clock} periods (50\,MHz or more at 100\,Mb/s).
+for 100\,Mb/s). With a slower \sig{transmitClock}, back-to-back FCTs can be lost. The credit count
+then stays below the outstanding count of the other end until the next link reset: the link runs
+with a smaller credit window, and it stalls if all FCTs of a burst are lost. This core sends its own
+FCTs one at a time, so the problem appears only with link partners that send FCTs back to back.
+\item \textbf{clock.} Received EOPs, EEPs and N-Chars reach the statistics counters (and the
+\sig{linkStatus} monitor bits) as events in the \sig{clock} domain. Consecutive EOPs or EEPs (empty
+packets) can arrive 4 bit periods apart, so \sig{clock} should also be at least about half of the
+highest incoming bit rate (50\,MHz or more for 100\,Mb/s). With a slower \sig{clock} only these counts
+are affected: received data in the ReceiveFIFO is never lost.
+\item \textbf{Simulation check.} A 100\,Mb/s link partner sending 7 FCTs, 16 EOPs and 16 EEPs back to
+back was simulated against the core at different clocks. In RTL simulation, FCTs were lost with
+\sig{transmitClock} below 25\,MHz and EOP/EEP counts were lost with \sig{clock} below 25\,MHz, that is
+below one destination clock period per 40\,ns. RTL simulation does not model metastability; the
+factor of two in the rules above is the margin for it.
 \item When \sig{transmitClock} is lower than 100\,MHz, scale \sig{receiveClock} and the constants
 accordingly.
 \end{itemize}
@@ -807,6 +821,7 @@ Parameter & Value\\
 
 Example of a combination that does \emph{not} work: \sig{transmitClock} = 10\,MHz (10\,Mb/s
 transmit) with a 100\,Mb/s incoming link (\sig{receiveClock} = 166.6\,MHz). FCTs received 40\,ns
-apart are closer than two \sig{transmitClock} periods (200\,ns), so they can be lost.
+apart are closer than two \sig{transmitClock} periods (200\,ns), so they can be lost; in simulation
+the credit count reached only 24 of 56 (8 of 56 with a 15\,MHz \sig{transmitClock}).
 
 \end{document}
